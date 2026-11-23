@@ -1,4 +1,5 @@
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 class Categoria(models.Model):
     nombre = models.CharField(max_length=100, unique=True)
@@ -28,3 +29,75 @@ class Producto(models.Model):
 
 class Meta:
     rdering = ['-fecha_creacion']
+
+
+import hashlib
+from django.db import models
+
+class ReservaAlquimia(models.Model):
+    sesion = models.CharField(max_length=150)
+    nombre = models.CharField(max_length=120)
+    email = models.EmailField()
+    fecha = models.DateField()
+    hora = models.CharField(max_length=20)
+    intencion = models.TextField()
+    acepta_privacidad = models.BooleanField(default=False)
+    hash_sha256 = models.CharField(max_length=64, blank=True, editable=False)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self.hash_sha256:
+            cadena = f"{self.sesion}|{self.nombre}|{self.email}|{self.fecha}|{self.hora}"
+            self.hash_sha256 = hashlib.sha256(cadena.encode('utf-8')).hexdigest()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"ALQ-{self.id} | {self.nombre} ({self.fecha})"
+
+
+
+class Resena(models.Model):
+    producto = models.ForeignKey(
+        Producto,
+        on_delete=models.CASCADE,
+        related_name='resenas'
+    )
+    nombre_autor = models.CharField(max_length=80)
+    calificacion = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    comentario = models.TextField()
+    compra_verificada = models.BooleanField(default=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-creado_en']
+
+    def __str__(self):
+        return f"{self.producto.nombre} - {self.calificacion}★ ({self.nombre_autor})"
+
+
+
+class Pedido(models.Model):
+    ESTADOS = [
+        ('pendiente', 'Pendiente'),
+        ('pagado', 'Pagado'),
+        ('cancelado', 'Cancelado'),
+    ]
+    email = models.EmailField()
+    nombre_cliente = models.CharField(max_length=120, blank=True)
+    estado = models.CharField(max_length=20, choices=ESTADOS, default='pagado')
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Pedido #{self.id} - {self.email} ({self.estado})"
+
+
+class DetallePedido(models.Model):
+    pedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, related_name='detalles')
+    producto = models.ForeignKey(Producto, on_delete=models.CASCADE)
+    cantidad = models.PositiveIntegerField(default=1)
+
+    def __str__(self):
+        return f"{self.cantidad}x {self.producto.nombre} (Pedido #{self.pedido.id})"
+    

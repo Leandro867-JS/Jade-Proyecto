@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import axios from 'axios';
 import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
+import ResenasProducto from './ResenasProducto';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000';
 
@@ -131,6 +132,8 @@ const ProductoDetalle = () => {
                     <div className="detalle-descripcion">{producto.descripcion}</div>
                 </div>
             </div>
+
+            <ResenasProducto productoId={id} />
         </div>
     );
 };

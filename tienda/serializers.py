@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import Producto, Categoria
 from django.conf import settings
+from .models import Producto,Categoria,Resena
 
 class CategoriaSerializer(serializers.ModelSerializer):
     class Meta:
@@ -28,3 +29,21 @@ class ProductoSerializer(serializers.ModelSerializer):
 
     def get_precio_cop(self, obj):
         return self._convertir(obj, 'COP')
+
+
+class ResenaSerializer(serializers.ModelSerializer):
+    email_comprador = serializers.EmailField(write_only=True, required=True)
+
+    class Meta:
+        model = Resena
+        fields = [
+            'id',
+            'producto',
+            'nombre_autor',
+            'email_comprador',
+            'calificacion',
+            'comentario',
+            'compra_verificada',
+            'creado_en',
+        ]
+        read_only_fields = ['id', 'producto', 'compra_verificada', 'creado_en']
