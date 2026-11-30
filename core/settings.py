@@ -143,3 +143,7 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # Tasas de conversión desde USD
 TASAS_CAMBIO = {'CLP': 950, 'COP': 3900}
 
+import os
+
+MERCADOPAGO_ACCESS_TOKEN = os.environ.get('MERCADOPAGO_ACCESS_TOKEN', '')
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:5173')

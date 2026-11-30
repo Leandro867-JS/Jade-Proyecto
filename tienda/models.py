@@ -84,20 +84,30 @@ class Pedido(models.Model):
         ('pagado', 'Pagado'),
         ('cancelado', 'Cancelado'),
     ]
+    codigo_orden = models.CharField(max_length=40, blank=True, default='')
     email = models.EmailField()
-    nombre_cliente = models.CharField(max_length=120, blank=True)
+    nombre_cliente = models.CharField(max_length=120, blank=True, default='')
+    pais = models.CharField(max_length=60, default='Chile')
+    ciudad = models.CharField(max_length=80, default='Calama')
+    direccion = models.CharField(max_length=200, blank=True, default='')
+    moneda = models.CharField(max_length=3, default='CLP')  # CLP o COP
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    costo_envio = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    metodo_pago = models.CharField(max_length=80, default='Mercado Pago (Modo Prueba)')
+    transaccion_id = models.CharField(max_length=80, blank=True, default='')
     estado = models.CharField(max_length=20, choices=ESTADOS, default='pagado')
     creado_en = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"Pedido #{self.id} - {self.email} ({self.estado})"
+        return f"{self.codigo_orden or f'Pedido #{self.id}'} - {self.email} ({self.estado})"
 
 
 class DetallePedido(models.Model):
     pedido = models.ForeignKey(Pedido, on_delete=models.CASCADE, related_name='detalles')
     producto = models.ForeignKey(Producto, on_delete=models.CASCADE)
     cantidad = models.PositiveIntegerField(default=1)
+    precio_unitario = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
     def __str__(self):
         return f"{self.cantidad}x {self.producto.nombre} (Pedido #{self.pedido.id})"
-    

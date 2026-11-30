@@ -5,6 +5,8 @@ import ProductoDetalle from './components/ProductoDetalle';
 import Carrito from './components/Carrito';
 import Alquimia from './components/Alquimia';
 import Contacto from './components/Contacto';
+import GraciasCompra from './components/GraciasCompra';
+import Checkout from './components/Checkout';
 
 function App() {
   return (
@@ -12,6 +14,8 @@ function App() {
       <Navbar />
 
       <Routes>
+        <Route path="/checkout" element={<Checkout />} />
+        <Route path="/gracias" element={<GraciasCompra />} />
         <Route path="/" element={<ProductoList />} />
         <Route path="/categoria/:nombre" element={<ProductoList />} />
         <Route path="/producto/:id" element={<ProductoDetalle />} />
