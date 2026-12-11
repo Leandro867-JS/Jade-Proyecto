@@ -1,32 +1,78 @@
-import time
+import logging
 import uuid
 from decimal import Decimal
 
-from django.conf import settings
-from django.core.mail import EmailMessage, send_mail
-from django.db import transaction
-from django.http import HttpResponse
-from django.shortcuts import get_object_or_404
 import mercadopago
-import requests
+from django.conf import settings
+from django.core import signing
+from django.core.mail import EmailMessage
+from django.db import IntegrityError, transaction
+from django.db.models import F
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
 
-from .models import (
-    Categoria,
-    DetallePedido,
-    Pedido,
-    Producto,
-    Resena,
-    ReservaAlquimia,
+from .limites import (
+    LimiteConfirmar,
+    LimiteContacto,
+    LimiteEnvios,
+    LimitePagos,
+    LimiteResenas,
+    LimiteReservas,
 )
+from .models import Categoria, DetallePedido, Pedido, Producto, Resena
 from .pdf_utils import formatear_monto, generar_comprobante_pdf
-from .serializers import CategoriaSerializer, ProductoSerializer, ResenaSerializer
+from .precios import calcular_tarifa_envio, convertir, obtener_tasas, precio_en
+from .serializers import (
+    CategoriaSerializer,
+    CheckoutSerializer,
+    ContactoSerializer,
+    ProductoSerializer,
+    ResenaSerializer,
+    ReservaSerializer,
+)
+
+log = logging.getLogger(__name__)
+
+SAL_COMPROBANTE = 'comprobante-pedido'
+VIGENCIA_COMPROBANTE = 60 * 60 * 24 * 7  # 7 días
+
+
+def _error(mensaje, codigo=status.HTTP_400_BAD_REQUEST):
+    return Response({'error': mensaje}, status=codigo)
+
+
+def _primer_error(errores):
+    """Convierte los errores de un serializer en un solo texto para el frontend."""
+    if isinstance(errores, dict):
+        campo, detalle = next(iter(errores.items()))
+        return f'{campo}: {_primer_error(detalle)}'
+    if isinstance(errores, list):
+        return _primer_error(next(e for e in errores if e))
+    return str(errores)
+
+
+def _enviar_correo(asunto, cuerpo, destinatarios, adjunto=None, responder_a=None):
+    """Un fallo de correo se registra, pero no rompe la compra ni la reserva."""
+    try:
+        correo = EmailMessage(
+            subject=asunto,
+            body=cuerpo,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=destinatarios,
+            reply_to=[responder_a] if responder_a else None,
+        )
+        if adjunto:
+            correo.attach(*adjunto)
+        correo.send()
+    except Exception:
+        log.exception('No se pudo enviar el correo "%s"', asunto)
 
 
 # ==========================================
-# 1. VIEWSETS (CATÁLOGO Y PRODUCTOS)
+# 1. CATÁLOGO
 # ==========================================
 
 class CategoriaViewSet(viewsets.ReadOnlyModelViewSet):
@@ -50,55 +96,60 @@ class ProductoViewSet(viewsets.ReadOnlyModelViewSet):
         return queryset
 
 
+@api_view(['GET'])
+def tasas_cambio(request):
+    return Response(obtener_tasas())
+
+
 # ==========================================
-# 2. RESERVAS DE ALQUIMIA
+# 2. RESERVAS Y CONTACTO
 # ==========================================
 
 @api_view(['POST'])
+@throttle_classes([LimiteReservas])
 def crear_reserva_alquimia(request):
-    data = request.data
+    serializer = ReservaSerializer(data=request.data)
+    if not serializer.is_valid():
+        return _error(_primer_error(serializer.errors))
+    reserva = serializer.save()
 
-    if not data.get('acepta_privacidad'):
-        return Response(
-            {'error': 'Debe aceptar la política de privacidad conforme a la Ley 19.628.'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    reserva = ReservaAlquimia.objects.create(
-        sesion=data.get('sesion', 'Sesión de Alquimia'),
-        nombre=data.get('nombre', ''),
-        email=data.get('email', ''),
-        fecha=data.get('fecha'),
-        hora=data.get('hora', ''),
-        intencion=data.get('intencion', ''),
-        acepta_privacidad=True
-    )
-
-    asunto = f"Nueva Solicitud Alquimia - {reserva.nombre} ({reserva.fecha})"
-    cuerpo = (
-        f"Nueva solicitud de Alquimia recibida:\n\n"
-        f"Cliente: {reserva.nombre}\n"
-        f"Correo: {reserva.email}\n"
-        f"Sesión: {reserva.sesion}\n"
-        f"Fecha y Hora: {reserva.fecha} - {reserva.hora} hrs\n"
-        f"Intención: {reserva.intencion}\n"
-        f"Firma SHA-256: {reserva.hash_sha256}\n"
-        f"Consentimiento Ley 19.628: Aceptado\n"
-    )
-
-    send_mail(
-        asunto,
-        cuerpo,
-        getattr(settings, 'DEFAULT_FROM_EMAIL', 'notificaciones@jadearomas.cl'),
-        ['administracion@jadearomas.cl'],
-        fail_silently=True,
+    _enviar_correo(
+        f"Nueva Solicitud Alquimia - {reserva.nombre} ({reserva.fecha})",
+        (
+            f"Nueva solicitud de Alquimia recibida:\n\n"
+            f"Cliente: {reserva.nombre}\n"
+            f"Correo: {reserva.email}\n"
+            f"Sesión: {reserva.sesion}\n"
+            f"Fecha y Hora: {reserva.fecha} - {reserva.hora} hrs\n"
+            f"Intención: {reserva.intencion}\n"
+            f"Sello HMAC-SHA256: {reserva.hash_sha256}\n"
+            f"Consentimiento Ley 19.628: Aceptado\n"
+        ),
+        [settings.CORREO_ADMIN],
+        responder_a=reserva.email,
     )
 
     return Response({
         'id': f"ALQ-{reserva.id}",
         'hash_sha256': reserva.hash_sha256,
-        'mensaje': 'Solicitud registrada y notificada con éxito.'
+        'mensaje': 'Solicitud registrada.'
     }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@throttle_classes([LimiteContacto])
+def crear_mensaje_contacto(request):
+    serializer = ContactoSerializer(data=request.data)
+    if not serializer.is_valid():
+        return _error(_primer_error(serializer.errors))
+    mensaje = serializer.save()
+    _enviar_correo(
+        f"Contacto web: {mensaje.asunto}",
+        f"De: {mensaje.nombre} <{mensaje.email}>\n\n{mensaje.mensaje}",
+        [settings.CORREO_ADMIN],
+        responder_a=mensaje.email,
+    )
+    return Response({'mensaje': 'Mensaje recibido.'}, status=status.HTTP_201_CREATED)
 
 
 # ==========================================
@@ -106,257 +157,143 @@ def crear_reserva_alquimia(request):
 # ==========================================
 
 @api_view(['GET', 'POST'])
+@throttle_classes([LimiteResenas])
 def resenas_producto(request, producto_id):
-    producto = get_object_or_404(Producto, pk=producto_id)
+    producto = get_object_or_404(Producto, pk=producto_id, disponible=True)
 
     if request.method == 'GET':
         resenas = Resena.objects.filter(producto=producto)
-        serializer = ResenaSerializer(resenas, many=True)
-        return Response(serializer.data)
-
-    email = (request.data.get('email_comprador') or '').strip().lower()
-    if not email:
-        return Response(
-            {'error': 'Debes ingresar el correo electrónico utilizado en tu compra.'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
-
-    compro_producto = DetallePedido.objects.filter(
-        pedido__email__iexact=email,
-        pedido__estado='pagado',
-        producto=producto
-    ).exists()
-
-    if not compro_producto:
-        return Response(
-            {'error': 'Solo los clientes que han comprado este producto pueden dejar una reseña.'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    ya_reseno = Resena.objects.filter(
-        producto=producto,
-        email_comprador__iexact=email
-    ).exists()
-
-    if ya_reseno:
-        return Response(
-            {'error': 'Ya publicaste una reseña para este producto.'},
-            status=status.HTTP_400_BAD_REQUEST
-        )
+        return Response(ResenaSerializer(resenas, many=True).data)
 
     serializer = ResenaSerializer(data=request.data)
-    if serializer.is_valid():
-        serializer.save(producto=producto, email_comprador=email, compra_verificada=True)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+    if not serializer.is_valid():
+        return _error(_primer_error(serializer.errors))
 
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    email = serializer.validated_data['email_comprador'].lower()
+    codigo = str(request.data.get('codigo_orden') or '').strip().upper()
 
+    # Se exige correo Y código de orden: saber el correo de alguien no basta.
+    compro = bool(codigo) and DetallePedido.objects.filter(
+        pedido__codigo_orden=codigo,
+        pedido__email__iexact=email,
+        pedido__estado='pagado',
+        producto=producto,
+    ).exists()
+    if not compro:
+        return _error('No pudimos verificar la compra con ese correo y código de orden.',
+                      status.HTTP_403_FORBIDDEN)
 
-# ==========================================
-# 4. TARIFAS DE ENVÍO Y CONVERSIÓN DE DIVISAS
-# ==========================================
-
-TARIFAS_ENVIO = {
-    'retiro': {'pais': 'Chile', 'ciudad': 'Retiro en tienda (Calama)', 'moneda': 'CLP', 'costo': 0, 'dias': 'Coordinar retiro'},
-    'calama': {'pais': 'Chile', 'ciudad': 'Calama', 'moneda': 'CLP', 'costo': 2000, 'dias': 'Se envía al día siguiente'},
-    'santiago': {'pais': 'Chile', 'ciudad': 'Santiago', 'moneda': 'CLP', 'costo': 5000, 'dias': 'Se envía al día siguiente'},
-    'standard': {'pais': 'Chile', 'ciudad': 'Standard (Otras regiones)', 'moneda': 'CLP', 'costo': 12000, 'dias': '2-5 días hábiles'},
-    'bogota': {'pais': 'Colombia', 'ciudad': 'Bogotá', 'moneda': 'COP', 'costo': 18000, 'dias': '2-3 días hábiles'},
-    'bogotá': {'pais': 'Colombia', 'ciudad': 'Bogotá', 'moneda': 'COP', 'costo': 18000, 'dias': '2-3 días hábiles'},
-    'medellin': {'pais': 'Colombia', 'ciudad': 'Medellín', 'moneda': 'COP', 'costo': 22000, 'dias': '3-5 días hábiles'},
-    'medellín': {'pais': 'Colombia', 'ciudad': 'Medellín', 'moneda': 'COP', 'costo': 22000, 'dias': '3-5 días hábiles'},
-}
-
-# Caché en memoria para optimizar peticiones a open.er-api.com
-_CACHE_API_CLP = {
-    'timestamp': 0,
-    'rates': {'CLP': 1.0, 'USD': 0.00105263, 'COP': 3.39073}
-}
-
-
-def obtener_tasas_er_api():
-    ahora = time.time()
-    if ahora - _CACHE_API_CLP['timestamp'] < 3600:
-        return _CACHE_API_CLP['rates']
-
-    try:
-        resp = requests.get('https://open.er-api.com/v6/latest/CLP', timeout=3)
-        if resp.status_code == 200:
-            datos = resp.json().get('rates', {})
-            _CACHE_API_CLP['rates'] = {
-                'CLP': 1.0,
-                'USD': float(datos.get('USD', 0.00105263)),
-                'COP': float(datos.get('COP', 3.39073)),
-            }
-            _CACHE_API_CLP['timestamp'] = ahora
-            return _CACHE_API_CLP['rates']
-    except Exception as e:
-        print(f"[ALERTA API ER] Falló open.er-api.com: {e}")
-
-    return _CACHE_API_CLP['rates']
-
-
-def calcular_tarifa_envio(ciudad, pais='Chile', tipo_entrega='envio'):
-    if (tipo_entrega or '').strip().lower() == 'retiro':
-        return TARIFAS_ENVIO['retiro']
-
-    clave = (ciudad or '').strip().lower()
-    if clave in TARIFAS_ENVIO:
-        return TARIFAS_ENVIO[clave]
-
-    pais_norm = (pais or '').strip().lower()
-    if 'colombia' in pais_norm:
-        return {'pais': 'Colombia', 'ciudad': ciudad or 'Otras ciudades CO', 'moneda': 'COP', 'costo': 25000, 'dias': '3-6 días hábiles'}
-    return {'pais': 'Chile', 'ciudad': ciudad or 'Standard', 'moneda': 'CLP', 'costo': 12000, 'dias': '2-5 días hábiles'}
-
-
-def obtener_precio_producto(producto, moneda, item_data=None):
-    # 1. Obtener el valor base guardado (sea USD 10 o CLP)
-    val = getattr(producto, 'precio', None)
-    if val is None or float(val) <= 0:
-        val = getattr(producto, 'precio_clp', None) or (item_data.get('precio') if item_data else None) or 10
-
-    try:
-        valor_num = float(val)
-    except (ValueError, TypeError):
-        valor_num = 10.0
-
-    tasas = obtener_tasas_er_api()
-    rate_usd = tasas.get('USD', 0.00105263)
-    rate_cop = tasas.get('COP', 3.39073)
-
-    # Si el valor guardado es <= 100, corresponde al valor base en USD (ej: 10)
-    if valor_num <= 100:
-        precio_clp = round(valor_num / rate_usd)
-    else:
-        precio_clp = round(valor_num)
-
-    # Conversión a pesos colombianos
-    if moneda == 'COP':
-        precio_cop_fijo = getattr(producto, 'precio_cop', None)
-        if precio_cop_fijo and float(precio_cop_fijo) > 0:
-            return Decimal(str(int(round(float(precio_cop_fijo)))))
-        precio_cop = round(precio_clp * rate_cop)
-        return Decimal(str(int(precio_cop)))
-
-    return Decimal(str(int(precio_clp)))
-
-
-@api_view(['GET'])
-def cotizar_envio(request):
-    ciudad = request.query_params.get('ciudad', 'Calama')
-    pais = request.query_params.get('pais', 'Chile')
-    tipo_entrega = request.query_params.get('tipo_entrega', 'envio')
-    tarifa = calcular_tarifa_envio(ciudad, pais, tipo_entrega)
-    return Response(tarifa)
-
-
-# ==========================================
-# 5. INTEGRACIÓN MERCADO PAGO Y COMPROBANTES
-# ==========================================
-
-@api_view(['POST'])
-def crear_preferencia_mp(request):
-    data = request.data
-    items = data.get('items', [])
-    email = (data.get('email') or '').strip().lower()
-    nombre = (data.get('nombre_cliente') or '').strip()
-    ciudad = (data.get('ciudad') or 'Calama').strip()
-    pais = (data.get('pais') or 'Chile').strip()
-    direccion = (data.get('direccion') or '').strip()
-    tipo_entrega = (data.get('tipo_entrega') or 'envio').strip().lower()
-
-    if not email or not nombre:
-        return Response({'error': 'Nombre y correo son obligatorios.'}, status=status.HTTP_400_BAD_REQUEST)
-    if not items:
-        return Response({'error': 'El carrito está vacío.'}, status=status.HTTP_400_BAD_REQUEST)
-
-    tarifa = calcular_tarifa_envio(ciudad, pais, tipo_entrega)
-    moneda_pedido = data.get('moneda') or tarifa['moneda']
-
-    tasas = obtener_tasas_er_api()
-    rate_cop = Decimal(str(tasas.get('COP', 3.39073)))
-
-    if tarifa['moneda'] == moneda_pedido:
-        costo_envio = Decimal(str(tarifa['costo']))
-    elif moneda_pedido == 'COP':
-        costo_envio = Decimal(str(round(Decimal(str(tarifa['costo'])) * rate_cop)))
-    else:
-        costo_envio = Decimal(str(round(Decimal(str(tarifa['costo'])) / rate_cop)))
+    if Resena.objects.filter(producto=producto, email_comprador__iexact=email).exists():
+        return _error('Ya publicaste una reseña para este producto.')
 
     try:
         with transaction.atomic():
-            subtotal = Decimal('0')
-            detalles_preparados = []
-            mp_items = []
+            serializer.save(producto=producto, email_comprador=email, compra_verificada=True)
+    except IntegrityError:
+        return _error('Ya publicaste una reseña para este producto.')
 
-            for item in items:
-                prod_id = item.get('id')
-                cantidad = int(item.get('cantidad', 1))
-                if cantidad <= 0:
-                    raise ValueError('La cantidad debe ser mayor a cero.')
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-                producto = Producto.objects.get(pk=prod_id)
-                if producto.stock < cantidad:
-                    raise ValueError(f'Stock insuficiente para {producto.nombre} (disponibles: {producto.stock}).')
 
-                precio_u = obtener_precio_producto(producto, moneda_pedido, item)
-                subtotal += precio_u * cantidad
-                detalles_preparados.append((producto, cantidad, precio_u))
+# ==========================================
+# 4. ENVÍOS
+# ==========================================
 
-                # Mercado Pago Chile liquida los ítems en CLP
-                precio_clp = int(round(float(obtener_precio_producto(producto, 'CLP', item))))
-                mp_items.append({
-                    'id': str(producto.id),
-                    'title': producto.nombre,
-                    'quantity': cantidad,
-                    'unit_price': precio_clp,
-                    'currency_id': 'CLP',
-                })
+@api_view(['GET'])
+@throttle_classes([LimiteEnvios])
+def cotizar_envio(request):
+    return Response(calcular_tarifa_envio(
+        request.query_params.get('ciudad', 'calama'),
+        request.query_params.get('pais', 'Chile'),
+        request.query_params.get('tipo_entrega', 'envio'),
+    ))
 
-            envio_clp = int(round(float(costo_envio) / float(rate_cop))) if moneda_pedido == 'COP' else int(round(float(costo_envio)))
-            if envio_clp > 0:
-                mp_items.append({
-                    'id': 'ENVIO',
-                    'title': f"Envío ({tarifa['ciudad']})",
-                    'quantity': 1,
-                    'unit_price': envio_clp,
-                    'currency_id': 'CLP',
-                })
 
-            codigo_orden = f"JADE-{uuid.uuid4().hex[:8].upper()}"
-            total = subtotal + costo_envio
+# ==========================================
+# 5. MERCADO PAGO Y COMPROBANTES
+# ==========================================
 
-            pedido = Pedido.objects.create(
-                codigo_orden=codigo_orden,
-                email=email,
-                nombre_cliente=nombre,
-                pais=tarifa['pais'],
-                ciudad=tarifa['ciudad'],
-                direccion=direccion,
-                moneda=moneda_pedido,
-                subtotal=subtotal,
-                costo_envio=costo_envio,
-                total=total,
-                metodo_pago='Mercado Pago (Modo Prueba)',
-                estado='pendiente',
-            )
+@api_view(['POST'])
+@throttle_classes([LimitePagos])
+def crear_preferencia_mp(request):
+    serializer = CheckoutSerializer(data=request.data)
+    if not serializer.is_valid():
+        return _error(_primer_error(serializer.errors))
+    datos = serializer.validated_data
 
-            for producto, cantidad, precio_u in detalles_preparados:
-                DetallePedido.objects.create(
-                    pedido=pedido,
-                    producto=producto,
-                    cantidad=cantidad,
-                    precio_unitario=precio_u,
-                )
-    except Producto.DoesNotExist:
-        return Response({'error': 'Uno de los productos del carrito ya no existe.'}, status=status.HTTP_404_NOT_FOUND)
-    except ValueError as e:
-        return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    if not settings.MERCADOPAGO_ACCESS_TOKEN:
+        log.error('Falta MERCADOPAGO_ACCESS_TOKEN')
+        return _error('El pago no está disponible en este momento.', status.HTTP_503_SERVICE_UNAVAILABLE)
 
-    sdk = mercadopago.SDK(settings.MERCADOPAGO_ACCESS_TOKEN)
+    # Se suman las líneas repetidas para que no puedan saltarse el control de stock.
+    cantidades = {}
+    for item in datos['items']:
+        cantidades[item['id']] = cantidades.get(item['id'], 0) + item['cantidad']
+
+    productos = Producto.objects.filter(disponible=True).in_bulk(list(cantidades))
+    if len(productos) != len(cantidades):
+        return _error('Uno de los productos del carrito ya no está disponible.', status.HTTP_404_NOT_FOUND)
+
+    tasas = obtener_tasas()
+    moneda = datos['moneda']
+    tarifa = calcular_tarifa_envio(datos['ciudad'], datos['pais'], datos['tipo_entrega'])
+    costo_envio = convertir(tarifa['costo'], tarifa['moneda'], moneda, tasas)
+    envio_clp = convertir(tarifa['costo'], tarifa['moneda'], 'CLP', tasas)
+
+    subtotal = 0
+    total_clp = envio_clp
+    detalles = []
+    mp_items = []
+
+    for prod_id, cantidad in cantidades.items():
+        producto = productos[prod_id]
+        if producto.stock < cantidad:
+            return _error(f'Stock insuficiente para {producto.nombre} (disponibles: {producto.stock}).')
+
+        precio = precio_en(producto.precio_base_usd, moneda, tasas)
+        precio_clp = precio_en(producto.precio_base_usd, 'CLP', tasas)
+        subtotal += precio * cantidad
+        total_clp += precio_clp * cantidad
+        detalles.append((producto, cantidad, precio))
+        # Mercado Pago Chile cobra en CLP
+        mp_items.append({
+            'id': str(producto.id),
+            'title': producto.nombre,
+            'quantity': cantidad,
+            'unit_price': precio_clp,
+            'currency_id': 'CLP',
+        })
+
+    if envio_clp > 0:
+        mp_items.append({
+            'id': 'ENVIO',
+            'title': f"Envío ({tarifa['ciudad']})",
+            'quantity': 1,
+            'unit_price': envio_clp,
+            'currency_id': 'CLP',
+        })
+
+    with transaction.atomic():
+        pedido = Pedido.objects.create(
+            codigo_orden=f"JADE-{uuid.uuid4().hex[:16].upper()}",
+            email=datos['email'].lower(),
+            nombre_cliente=datos['nombre_cliente'],
+            pais=tarifa['pais'],
+            ciudad=tarifa['ciudad'],
+            direccion=datos['direccion'],
+            moneda=moneda,
+            subtotal=subtotal,
+            costo_envio=costo_envio,
+            total=subtotal + costo_envio,
+            total_clp=total_clp,
+            estado='pendiente',
+        )
+        DetallePedido.objects.bulk_create([
+            DetallePedido(pedido=pedido, producto=p, cantidad=c, precio_unitario=u)
+            for p, c, u in detalles
+        ])
+
     frontend_url = settings.FRONTEND_URL.rstrip('/')
-
     preference_data = {
         'items': mp_items,
         'external_reference': pedido.codigo_orden,
@@ -366,104 +303,126 @@ def crear_preferencia_mp(request):
             'pending': f'{frontend_url}/gracias',
         },
     }
-
     if frontend_url.startswith('https://'):
         preference_data['auto_return'] = 'approved'
 
-    result = sdk.preference().create(preference_data)
-    mp_response = result.get('response', {})
+    try:
+        result = mercadopago.SDK(settings.MERCADOPAGO_ACCESS_TOKEN).preference().create(preference_data)
+    except Exception:
+        log.exception('Error al llamar a Mercado Pago')
+        result = {}
 
-    if result.get('status') not in (200, 201) or not mp_response.get('init_point'):
-        return Response(
-            {
-                'error': 'Mercado Pago rechazó la creación de la preferencia.',
-                'detalle': mp_response,
-            },
-            status=status.HTTP_502_BAD_GATEWAY
-        )
+    respuesta = result.get('response') or {}
+    if result.get('status') not in (200, 201) or not respuesta.get('init_point'):
+        # El detalle queda en el log del servidor, no se envía al navegador.
+        log.error('Mercado Pago rechazó la preferencia: %s', respuesta)
+        pedido.estado = 'cancelado'
+        pedido.save(update_fields=['estado'])
+        return _error('No pudimos iniciar el pago con Mercado Pago.', status.HTTP_502_BAD_GATEWAY)
 
     return Response({
         'pedido_id': pedido.id,
         'codigo_orden': pedido.codigo_orden,
-        'preference_id': mp_response['id'],
-        'init_point': mp_response['init_point'],
+        'preference_id': respuesta['id'],
+        'init_point': respuesta['init_point'],
     }, status=status.HTTP_201_CREATED)
 
 
-@api_view(['POST'])
-def confirmar_pago_mp(request):
-    payment_id = request.data.get('payment_id')
-    external_reference = request.data.get('external_reference')
+class _SinStock(Exception):
+    pass
 
-    if not payment_id:
-        return Response({'error': 'Falta el payment_id de Mercado Pago.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    sdk = mercadopago.SDK(settings.MERCADOPAGO_ACCESS_TOKEN)
-    payment_info = sdk.payment().get(payment_id)
-
-    if payment_info.get('status') != 200:
-        return Response({'error': 'No se pudo verificar el pago en Mercado Pago.'}, status=status.HTTP_400_BAD_REQUEST)
-
-    pago = payment_info['response']
-    estado_mp = pago.get('status')
-    ref_mp = pago.get('external_reference') or external_reference
-
-    if estado_mp != 'approved':
-        return Response(
-            {'error': f'El pago aún no está aprobado (estado actual: {estado_mp}).', 'estado_mp': estado_mp},
-            status=status.HTTP_400_BAD_REQUEST
+def _registrar_pago(pedido, transaccion):
+    """
+    Marca el pedido como pagado una sola vez y descuenta stock.
+    Usa UPDATE condicionales porque SQLite ignora select_for_update().
+    Devuelve True solo para la petición que procesó el pago.
+    """
+    with transaction.atomic():
+        tomado = Pedido.objects.filter(pk=pedido.pk, estado='pendiente').update(
+            estado='pagado', transaccion_id=transaccion
         )
+        if not tomado:
+            return False
+        try:
+            with transaction.atomic():
+                for det in pedido.detalles.all():
+                    descontado = Producto.objects.filter(
+                        pk=det.producto_id, stock__gte=det.cantidad
+                    ).update(stock=F('stock') - det.cantidad)
+                    if not descontado:
+                        raise _SinStock
+        except _SinStock:
+            # El dinero ya se cobró: queda registrado para que el admin lo resuelva.
+            Pedido.objects.filter(pk=pedido.pk).update(estado='revision')
+    return True
 
-    enviar_correos = False
+
+@api_view(['POST'])
+@throttle_classes([LimiteConfirmar])
+def confirmar_pago_mp(request):
+    payment_id = str(request.data.get('payment_id') or '')
+    referencia = str(request.data.get('external_reference') or '')
+    invalido = 'No se pudo verificar el pago en Mercado Pago.'
+
+    if not (payment_id.isascii() and payment_id.isdigit() and len(payment_id) <= 20) or not referencia:
+        return _error(invalido)
 
     try:
-        with transaction.atomic():
-            pedido = Pedido.objects.select_for_update().get(codigo_orden=ref_mp)
+        info = mercadopago.SDK(settings.MERCADOPAGO_ACCESS_TOKEN).payment().get(payment_id)
+    except Exception:
+        log.exception('Error al consultar el pago %s', payment_id)
+        return _error(invalido, status.HTTP_502_BAD_GATEWAY)
 
-            if pedido.estado != 'pagado':
-                for det in pedido.detalles.select_related('producto').all():
-                    prod = Producto.objects.select_for_update().get(pk=det.producto_id)
-                    if prod.stock < det.cantidad:
-                        raise ValueError(f'Stock insuficiente al confirmar {prod.nombre}.')
-                    prod.stock -= det.cantidad
-                    prod.save(update_fields=['stock'])
+    if info.get('status') != 200:
+        return _error(invalido)
 
-                pedido.estado = 'pagado'
-                pedido.transaccion_id = f"MP-{payment_id}"
-                pedido.save(update_fields=['estado', 'transaccion_id'])
-                enviar_correos = True
-    except Pedido.DoesNotExist:
-        return Response({'error': 'Pedido no encontrado para esta transacción.'}, status=status.HTTP_404_NOT_FOUND)
-    except ValueError as e:
-        return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    pago = info['response']
+    if pago.get('status') != 'approved':
+        return _error('El pago aún no está aprobado.')
 
-    if enviar_correos:
-        pdf_bytes = generar_comprobante_pdf(pedido)
-        nombre_pdf = f"comprobante_{pedido.codigo_orden}.pdf"
-        remitente = getattr(settings, 'DEFAULT_FROM_EMAIL', 'notificaciones@jadearomas.cl')
+    # La referencia la dice Mercado Pago; la del navegador solo debe coincidir.
+    if pago.get('external_reference') != referencia:
+        return _error(invalido)
 
-        asunto = f"Confirmación de compra {pedido.codigo_orden} - Jade Aromas"
-        cuerpo = (
-            f"¡Gracias por tu compra, {pedido.nombre_cliente}!\n\n"
-            f"Orden: {pedido.codigo_orden}\n"
-            f"ID Pago Mercado Pago: {pedido.transaccion_id}\n"
-            f"Envío a: {pedido.ciudad}, {pedido.pais}\n"
-            f"Total pagado: {formatear_monto(pedido.total, pedido.moneda)}\n\n"
-            f"Adjuntamos tu comprobante de compra en formato PDF."
+    pedido = Pedido.objects.filter(codigo_orden=referencia).first()
+    if not pedido:
+        return _error(invalido, status.HTTP_404_NOT_FOUND)
+
+    monto = Decimal(str(pago.get('transaction_amount') or 0))
+    if pago.get('currency_id') != 'CLP' or pedido.total_clp <= 0 or monto != pedido.total_clp:
+        log.error('Monto no coincide en %s: pagado %s, esperado %s', referencia, monto, pedido.total_clp)
+        return _error('El monto pagado no coincide con el pedido. Contáctanos.')
+
+    transaccion = f"MP-{payment_id}"
+    recien_pagado = _registrar_pago(pedido, transaccion)
+    pedido.refresh_from_db()
+
+    if pedido.estado not in ('pagado', 'revision') or pedido.transaccion_id != transaccion:
+        log.error('Pago %s aprobado para pedido %s en estado %s (revisar devolución)',
+                  payment_id, referencia, pedido.estado)
+        return _error('Este pedido no puede registrar ese pago. Contáctanos.')
+
+    if recien_pagado:
+        aviso = ''
+        if pedido.estado == 'revision':
+            aviso = '\nEstamos revisando el stock de tu pedido y te contactaremos.\n'
+        _enviar_correo(
+            f"Confirmación de compra {pedido.codigo_orden} - Jade Aromas",
+            (
+                f"¡Gracias por tu compra, {pedido.nombre_cliente}!\n\n"
+                f"Orden: {pedido.codigo_orden}\n"
+                f"ID Pago Mercado Pago: {pedido.transaccion_id}\n"
+                f"Envío a: {pedido.ciudad}, {pedido.pais}\n"
+                f"Total pagado: {formatear_monto(pedido.total, pedido.moneda)}\n{aviso}\n"
+                f"Adjuntamos tu comprobante de compra en formato PDF."
+            ),
+            [pedido.email, settings.CORREO_ADMIN],
+            adjunto=(f"comprobante_{pedido.codigo_orden}.pdf",
+                     generar_comprobante_pdf(pedido), 'application/pdf'),
         )
 
-        try:
-            correo = EmailMessage(
-                subject=asunto,
-                body=cuerpo,
-                from_email=remitente,
-                to=[pedido.email, 'administracion@jadearomas.cl'],
-            )
-            correo.attach(nombre_pdf, pdf_bytes, 'application/pdf')
-            correo.send(fail_silently=True)
-        except Exception as e:
-            print(f"Alerta envío comprobante: {e}")
-
+    token = signing.dumps(pedido.pk, salt=SAL_COMPROBANTE)
     return Response({
         'pedido_id': pedido.id,
         'codigo_orden': pedido.codigo_orden,
@@ -477,14 +436,23 @@ def confirmar_pago_mp(request):
         'subtotal': float(pedido.subtotal),
         'costo_envio': float(pedido.costo_envio),
         'total': float(pedido.total),
-        'comprobante_url': f"/api/pedidos/{pedido.id}/comprobante/",
-    }, status=status.HTTP_200_OK)
+        'comprobante_url': f"/api/pedidos/{pedido.id}/comprobante/?token={token}",
+    })
 
 
 @api_view(['GET'])
 def descargar_comprobante_pdf(request, pedido_id):
-    pedido = get_object_or_404(Pedido, pk=pedido_id)
-    pdf_bytes = generar_comprobante_pdf(pedido)
-    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    # Sin un token firmado por el servidor no se puede ver ningún comprobante.
+    try:
+        firmado = signing.loads(request.query_params.get('token', ''),
+                                salt=SAL_COMPROBANTE, max_age=VIGENCIA_COMPROBANTE)
+    except signing.BadSignature:
+        raise Http404
+    if firmado != pedido_id:
+        raise Http404
+
+    pedido = get_object_or_404(Pedido, pk=pedido_id, estado__in=['pagado', 'revision'])
+    response = HttpResponse(generar_comprobante_pdf(pedido), content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="comprobante_{pedido.codigo_orden}.pdf"'
+    response['Cache-Control'] = 'private, no-store'
     return response

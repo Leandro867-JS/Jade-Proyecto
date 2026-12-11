@@ -40,7 +40,8 @@ const Alquimia = () => {
     const [error, setError] = useState(null);
     const [reservaConfirmada, setReservaConfirmada] = useState(null);
 
-    const hoy = new Date().toISOString().split('T')[0];
+    // Fecha local (toISOString usa UTC y de noche en Chile bloqueaba el día de hoy)
+    const hoy = new Date().toLocaleDateString('en-CA');
 
     const handleChange = (e) => {
         setFormulario({ ...formulario, [e.target.name]: e.target.value });
@@ -82,7 +83,7 @@ const Alquimia = () => {
         setEnviando(true);
 
         try {
-            // Envío al backend Django (persiste en BD con SHA-256 y despacha correo RF09)
+            // Envío al backend Django (valida, sella con HMAC-SHA256 y despacha correo RF09)
             const res = await axios.post(`${API_URL}/api/alquimia/reservar/`, payload);
 
             const nuevaReserva = {
@@ -94,14 +95,7 @@ const Alquimia = () => {
                 fechaCreacion: new Date().toISOString()
             };
 
-            // Persistencia híbrida en localStorage
-            try {
-                const guardadas = JSON.parse(localStorage.getItem('jade_reservas_alquimia') || '[]');
-                localStorage.setItem('jade_reservas_alquimia', JSON.stringify([...guardadas, nuevaReserva]));
-            } catch {
-                // Continúa en memoria si localStorage no está disponible
-            }
-
+            // No se guarda en localStorage: son datos personales sensibles.
             setReservaConfirmada(nuevaReserva);
             setFormulario({ nombre: '', email: '', fecha: '', hora: '', intencion: '' });
             setAceptaPrivacidad(false);
@@ -208,6 +202,7 @@ const Alquimia = () => {
                                             className="form-control"
                                             required
                                             minLength={3}
+                                            maxLength={120}
                                             value={formulario.nombre}
                                             onChange={handleChange}
                                             placeholder="Tu nombre"
@@ -261,6 +256,7 @@ const Alquimia = () => {
                                             rows="3"
                                             required
                                             minLength={10}
+                                            maxLength={1000}
                                             value={formulario.intencion}
                                             onChange={handleChange}
                                             placeholder="Cuéntanos qué te gustaría trabajar (descanso, energía, calma emocional, etc.)"

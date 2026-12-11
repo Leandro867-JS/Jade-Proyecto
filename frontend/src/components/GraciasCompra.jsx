@@ -70,7 +70,9 @@ const GraciasCompra = () => {
                     ¡Gracias por su compra!
                 </h2>
                 <p className="text-muted small mb-4">
-                    Tu pago en Mercado Pago fue aprobado y el stock fue actualizado. Enviamos el comprobante PDF a{' '}
+                    Tu pago en Mercado Pago fue aprobado.{' '}
+                    {pedido.estado === 'revision' && 'Estamos revisando el stock y te contactaremos. '}
+                    Enviamos el comprobante PDF a{' '}
                     <strong>{pedido.email}</strong> y a administración.
                 </p>
 

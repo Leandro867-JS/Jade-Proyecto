@@ -6,6 +6,7 @@ export const MONEDAS = {
     COP: { locale: 'es-CO', nombre: 'Peso colombiano', decimales: 0 },
 };
 
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000';
 const CurrencyContext = createContext(null);
 const STORAGE_KEY = 'jade_moneda';
 const RATES_STORAGE_KEY = 'jade_tasas_cambio';
@@ -13,8 +14,8 @@ const RATES_STORAGE_KEY = 'jade_tasas_cambio';
 // Tasas de respaldo por si falla la conexión a internet
 const TASAS_RESPALDO = {
     CLP: 1,
-    USD: 0.00103, // ~970 CLP por 1 USD
-    COP: 4.35,    // ~1 CLP = 4.35 COP
+    USD: 0.00105263, // ~950 CLP por 1 USD
+    COP: 4.10526, // igual que el respaldo del backend
 };
 
 const leerMoneda = () => {
@@ -29,7 +30,8 @@ const leerMoneda = () => {
 const leerTasasGuardadas = () => {
     try {
         const guardadas = localStorage.getItem(RATES_STORAGE_KEY);
-        return guardadas ? JSON.parse(guardadas) : TASAS_RESPALDO;
+        const t = guardadas ? JSON.parse(guardadas) : null;
+        return t?.USD > 0 && t?.COP > 0 ? t : TASAS_RESPALDO;
     } catch {
         return TASAS_RESPALDO;
     }
@@ -48,23 +50,20 @@ export const CurrencyProvider = ({ children }) => {
         }
     }, [moneda]);
 
-    // Consulta la API gratuita de tipo de cambio al iniciar la aplicación
+    // Las tasas vienen de Django: lo que se muestra es lo mismo que se cobra
     useEffect(() => {
-        fetch('https://open.er-api.com/v6/latest/CLP')
-            .then(res => res.json())
+        fetch(`${API_URL}/api/tasas/`)
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
             .then(data => {
-                if (data && data.rates) {
-                    const nuevasTasas = {
-                        CLP: 1,
-                        USD: data.rates.USD ?? TASAS_RESPALDO.USD,
-                        COP: data.rates.COP ?? TASAS_RESPALDO.COP,
-                    };
-                    setTasas(nuevasTasas);
-                    try {
-                        localStorage.setItem(RATES_STORAGE_KEY, JSON.stringify(nuevasTasas));
-                    } catch {
-                        // Continúa en memoria
-                    }
+                if (!(data?.USD > 0 && data?.COP > 0)) return;
+                setTasas(data);
+                try {
+                    localStorage.setItem(RATES_STORAGE_KEY, JSON.stringify(data));
+                } catch {
+                    // Continúa en memoria
                 }
             })
             .catch(err => {

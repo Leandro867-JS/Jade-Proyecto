@@ -21,8 +21,9 @@ const METODOS_POR_PAIS = {
 
 const Checkout = () => {
     const { items, totalPrecio } = useCart();
-    const { moneda, setMoneda, cambiarMoneda, precioDe, formatear } = useCurrency();
-    const sincronizarMoneda = setMoneda || cambiarMoneda;
+    const { moneda, setMoneda: sincronizarMoneda, precioDe, formatear, tasas } = useCurrency();
+    // Se puede mirar en USD, pero el pedido solo se registra en CLP o COP
+    const monedaPedido = moneda === 'COP' ? 'COP' : 'CLP';
     const [searchParams] = useSearchParams();
 
     const [tipoEntrega, setTipoEntrega] = useState('envio'); // 'envio' | 'retiro'
@@ -35,7 +36,7 @@ const Checkout = () => {
 
     const [form, setForm] = useState({
         email: '',
-        novedades: true,
+        novedades: false, // el consentimiento no debe venir premarcado
         nombre: '',
         apellidos: '',
         direccion: '',
@@ -146,7 +147,10 @@ const Checkout = () => {
 
     const convertirAMonedaActiva = (monto, monedaOrigen) => {
         if (monedaOrigen === moneda) return monto;
-        return moneda === 'COP' ? Math.round(monto * 4.4) : Math.round(monto / 4.4);
+        const enClp = monedaOrigen === 'COP' ? Math.round(monto / tasas.COP) : monto;
+        if (moneda === 'CLP') return enClp;
+        if (moneda === 'COP') return Math.round(enClp * tasas.COP);
+        return Number((enClp * tasas.USD).toFixed(2));
     };
 
     const metodosDisponibles = METODOS_POR_PAIS[pais] || METODOS_POR_PAIS.Chile;
@@ -167,7 +171,7 @@ const Checkout = () => {
 
         const direccionCompleta =
             tipoEntrega === 'retiro'
-                ? 'Retiro en tienda (Calama)'
+                ? `Retiro en tienda (Calama) (Tel: ${form.telefono})`
                 : `${form.direccion}${form.depto ? `, ${form.depto}` : ''} - ${form.ciudad}, ${form.region} (Tel: ${form.telefono})`;
 
         try {
@@ -178,7 +182,7 @@ const Checkout = () => {
                 ciudad: tipoEntrega === 'retiro' ? 'retiro' : metodoEnvio,
                 pais,
                 tipo_entrega: tipoEntrega,
-                moneda,
+                moneda: monedaPedido,
                 items: items.map((i) => ({ id: i.id, cantidad: i.cantidad })),
             });
 
@@ -233,6 +237,7 @@ const Checkout = () => {
                             <input
                                 type="email"
                                 name="email"
+                                maxLength={254}
                                 className="form-control"
                                 placeholder="Correo electrónico (recibirás tu comprobante PDF)"
                                 required
@@ -316,6 +321,7 @@ const Checkout = () => {
                                         <input
                                             type="text"
                                             name="nombre"
+                                            maxLength={60}
                                             className="form-control"
                                             placeholder="Nombre"
                                             required
@@ -327,6 +333,7 @@ const Checkout = () => {
                                         <input
                                             type="text"
                                             name="apellidos"
+                                            maxLength={59}
                                             className="form-control"
                                             placeholder="Apellidos"
                                             required
@@ -340,6 +347,7 @@ const Checkout = () => {
                                     <input
                                         type="text"
                                         name="direccion"
+                                        maxLength={75}
                                         className="form-control"
                                         placeholder="Dirección"
                                         required
@@ -352,6 +360,7 @@ const Checkout = () => {
                                     <input
                                         type="text"
                                         name="depto"
+                                        maxLength={30}
                                         className="form-control"
                                         placeholder="Casa, apartamento, etc. (opcional)"
                                         value={form.depto}
@@ -364,6 +373,7 @@ const Checkout = () => {
                                         <input
                                             type="text"
                                             name="ciudad"
+                                            maxLength={30}
                                             className="form-control"
                                             placeholder="Ciudad"
                                             required
@@ -375,6 +385,7 @@ const Checkout = () => {
                                         <input
                                             type="text"
                                             name="region"
+                                            maxLength={30}
                                             className="form-control"
                                             placeholder={pais === 'Chile' ? 'Región' : 'Departamento'}
                                             required
@@ -388,6 +399,7 @@ const Checkout = () => {
                                     <input
                                         type="tel"
                                         name="telefono"
+                                        maxLength={20}
                                         className="form-control"
                                         placeholder="Teléfono"
                                         required
@@ -447,6 +459,7 @@ const Checkout = () => {
                                         <input
                                             type="text"
                                             name="nombre"
+                                            maxLength={60}
                                             className="form-control form-control-sm"
                                             placeholder="Nombre"
                                             required
@@ -458,6 +471,7 @@ const Checkout = () => {
                                         <input
                                             type="text"
                                             name="apellidos"
+                                            maxLength={59}
                                             className="form-control form-control-sm"
                                             placeholder="Apellidos"
                                             required
@@ -469,6 +483,7 @@ const Checkout = () => {
                                         <input
                                             type="tel"
                                             name="telefono"
+                                            maxLength={20}
                                             className="form-control form-control-sm"
                                             placeholder="Teléfono de contacto"
                                             required
@@ -499,6 +514,7 @@ const Checkout = () => {
                             </div>
                             <div className="p-3 text-center bg-white small text-muted border-top">
                                 Se te redirigirá a <strong>Mercado Pago</strong> para completar tu compra de forma segura.
+                                El cobro se realiza en pesos chilenos (CLP).
                             </div>
                         </div>
 

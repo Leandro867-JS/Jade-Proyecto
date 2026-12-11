@@ -1,14 +1,17 @@
-from django.urls import path, include
+from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+
 from .views import (
-    ProductoViewSet,
     CategoriaViewSet,
-    crear_reserva_alquimia,
-    resenas_producto,
-    cotizar_envio,
-    crear_preferencia_mp,
+    ProductoViewSet,
     confirmar_pago_mp,
+    cotizar_envio,
+    crear_mensaje_contacto,
+    crear_preferencia_mp,
+    crear_reserva_alquimia,
     descargar_comprobante_pdf,
+    resenas_producto,
+    tasas_cambio,
 )
 
 router = DefaultRouter()
@@ -18,6 +21,8 @@ router.register(r'categorias', CategoriaViewSet, basename='categoria')
 urlpatterns = [
     path('productos/<int:producto_id>/resenas/', resenas_producto, name='resenas_producto'),
     path('alquimia/reservar/', crear_reserva_alquimia, name='crear_reserva_alquimia'),
+    path('contacto/', crear_mensaje_contacto, name='crear_mensaje_contacto'),
+    path('tasas/', tasas_cambio, name='tasas_cambio'),
     path('envios/tarifa/', cotizar_envio, name='cotizar_envio'),
     path('pagos/mercadopago/crear/', crear_preferencia_mp, name='crear_preferencia_mp'),
     path('pagos/mercadopago/confirmar/', confirmar_pago_mp, name='confirmar_pago_mp'),

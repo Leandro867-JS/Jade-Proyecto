@@ -8,6 +8,7 @@ const ResenasProducto = ({ productoId }) => {
     const [cargando, setCargando] = useState(true);
     const [nombreAutor, setNombreAutor] = useState('');
     const [emailComprador, setEmailComprador] = useState('');
+    const [codigoOrden, setCodigoOrden] = useState('');
     const [calificacion, setCalificacion] = useState(5);
     const [hoverEstrella, setHoverEstrella] = useState(0);
     const [comentario, setComentario] = useState('');
@@ -38,12 +39,14 @@ const ResenasProducto = ({ productoId }) => {
             const res = await axios.post(`${API_URL}/api/productos/${productoId}/resenas/`, {
                 nombre_autor: nombreAutor.trim(),
                 email_comprador: emailComprador.trim().toLowerCase(),
+                codigo_orden: codigoOrden.trim().toUpperCase(),
                 calificacion,
                 comentario: comentario.trim(),
             });
             setResenas(prev => [res.data, ...prev]);
             setNombreAutor('');
             setEmailComprador('');
+            setCodigoOrden('');
             setCalificacion(5);
             setComentario('');
             setMensaje('¡Gracias! Tu reseña de compra verificada fue publicada.');
@@ -174,6 +177,22 @@ const ResenasProducto = ({ productoId }) => {
                             </div>
 
                             <div className="mb-3">
+                                <label className="form-label small fw-bold">Código de orden</label>
+                                <input
+                                    type="text"
+                                    className="form-control form-control-sm"
+                                    placeholder="JADE-..."
+                                    required
+                                    maxLength={40}
+                                    value={codigoOrden}
+                                    onChange={(e) => setCodigoOrden(e.target.value)}
+                                />
+                                <div className="form-text" style={{ fontSize: '0.75rem' }}>
+                                    Viene en el correo y en el comprobante de tu compra.
+                                </div>
+                            </div>
+
+                            <div className="mb-3">
                                 <label className="form-label small fw-bold d-block">Calificación</label>
                                 <div className="d-flex align-items-center gap-1">
                                     {[1, 2, 3, 4, 5].map((estrella) => {
@@ -213,6 +232,7 @@ const ResenasProducto = ({ productoId }) => {
                                     placeholder="¿Qué te pareció el aroma, la textura o su efecto?"
                                     required
                                     minLength={5}
+                                    maxLength={1000}
                                     value={comentario}
                                     onChange={(e) => setComentario(e.target.value)}
                                 ></textarea>

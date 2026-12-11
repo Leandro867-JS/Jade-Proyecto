@@ -1,30 +1,31 @@
 import { useState } from 'react';
+import axios from 'axios';
+
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000';
 
 const Contacto = () => {
     const [datos, setDatos] = useState({ nombre: '', email: '', asunto: '', mensaje: '' });
     const [enviado, setEnviado] = useState(false);
+    const [enviando, setEnviando] = useState(false);
+    const [error, setError] = useState(null);
 
     const handleChange = (e) => {
         setDatos({ ...datos, [e.target.name]: e.target.value });
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        const nuevoMensaje = {
-            id: `MSG-${Date.now()}`,
-            ...datos,
-            fecha: new Date().toISOString()
-        };
-
+        setError(null);
+        setEnviando(true);
         try {
-            const guardados = JSON.parse(localStorage.getItem('jade_mensajes_contacto') || '[]');
-            localStorage.setItem('jade_mensajes_contacto', JSON.stringify([...guardados, nuevoMensaje]));
-        } catch {
-            // Continúa en memoria
+            await axios.post(`${API_URL}/api/contacto/`, datos);
+            setEnviado(true);
+            setDatos({ nombre: '', email: '', asunto: '', mensaje: '' });
+        } catch (err) {
+            setError(err.response?.data?.error || 'No pudimos enviar tu mensaje. Intenta nuevamente.');
+        } finally {
+            setEnviando(false);
         }
-
-        setEnviado(true);
-        setDatos({ nombre: '', email: '', asunto: '', mensaje: '' });
     };
 
     return (
@@ -71,12 +72,14 @@ const Contacto = () => {
                             </div>
                         ) : (
                             <form onSubmit={handleSubmit}>
+                                {error && <div className="alert alert-danger small py-2">{error}</div>}
                                 <div className="row g-3">
                                     <div className="col-md-6">
                                         <label className="form-label small fw-bold">Nombre</label>
                                         <input
                                             type="text"
                                             name="nombre"
+                                            maxLength={120}
                                             className="form-control"
                                             required
                                             value={datos.nombre}
@@ -88,6 +91,7 @@ const Contacto = () => {
                                         <input
                                             type="email"
                                             name="email"
+                                            maxLength={254}
                                             className="form-control"
                                             required
                                             value={datos.email}
@@ -99,6 +103,7 @@ const Contacto = () => {
                                         <input
                                             type="text"
                                             name="asunto"
+                                            maxLength={150}
                                             className="form-control"
                                             required
                                             value={datos.asunto}
@@ -109,6 +114,7 @@ const Contacto = () => {
                                         <label className="form-label small fw-bold">Mensaje</label>
                                         <textarea
                                             name="mensaje"
+                                            maxLength={2000}
                                             className="form-control"
                                             rows="4"
                                             required
@@ -117,8 +123,8 @@ const Contacto = () => {
                                         ></textarea>
                                     </div>
                                 </div>
-                                <button type="submit" className="btn btn-add mt-4">
-                                    Enviar mensaje
+                                <button type="submit" className="btn btn-add mt-4" disabled={enviando}>
+                                    {enviando ? 'Enviando...' : 'Enviar mensaje'}
                                 </button>
                             </form>
                         )}
