@@ -1,9 +1,11 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from .cuenta import login, mis_pedidos, registro, yo
 from .views import (
     CategoriaViewSet,
     ProductoViewSet,
+    buscar_productos,
     confirmar_pago_mp,
     cotizar_envio,
     crear_mensaje_contacto,
@@ -20,6 +22,11 @@ router.register(r'categorias', CategoriaViewSet, basename='categoria')
 
 urlpatterns = [
     path('productos/<int:producto_id>/resenas/', resenas_producto, name='resenas_producto'),
+    path('buscar/', buscar_productos, name='buscar_productos'),
+    path('cuenta/registro/', registro, name='cuenta_registro'),
+    path('cuenta/login/', login, name='cuenta_login'),
+    path('cuenta/yo/', yo, name='cuenta_yo'),
+    path('cuenta/pedidos/', mis_pedidos, name='cuenta_pedidos'),
     path('alquimia/reservar/', crear_reserva_alquimia, name='crear_reserva_alquimia'),
     path('contacto/', crear_mensaje_contacto, name='crear_mensaje_contacto'),
     path('tasas/', tasas_cambio, name='tasas_cambio'),

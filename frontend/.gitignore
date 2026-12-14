@@ -1,3 +1,19 @@
+# --- Secretos y base de datos local (NUNCA subir) ---
+.env
+frontend/.env
+db.sqlite3
+
+# --- Python / Django ---
+staticfiles/
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# OJO: la carpeta media/ NO se ignora a propósito.
+# En la nube, las fotos de productos viajan dentro del repositorio.
+
+# --- Frontend (Vite) ---
 # Logs
 logs
 *.log
@@ -7,7 +23,7 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
+node_modules/
 dist
 dist-ssr
 *.local
@@ -22,9 +38,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-
-__pycache__/
-*.pyc
-venv/
-node_modules/
-frontend/.env

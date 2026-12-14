@@ -4,20 +4,9 @@ import axios from 'axios';
 import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
 import bannerJade from '../assets/image.png';
+import Revelar from './revelar';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000';
-
-const EMOCIONES = [
-    { titulo: 'Buena Vibra', color: '#fdf0e1', textoColor: '#e68a1e', desc: 'Energía densa, mal ambiente, agotamiento energético', link: '/categoria/aromaterapia' },
-    { titulo: 'Sueña', color: '#e6f5f3', textoColor: '#2a9d8f', desc: 'Insomnio, mente agitada, dificultad para dormir', link: '/categoria/aromaterapia' },
-    { titulo: 'Respira', color: '#e8f3fa', textoColor: '#3498db', desc: 'Congestión nasal, resfríos, o pesadez física', link: '/categoria/aromaterapia' },
-    { titulo: 'Medita', color: '#f3eef6', textoColor: '#9b72aa', desc: 'Falta de foco, desconexión interior, mente dispersa', link: '/categoria/aromaterapia' },
-    { titulo: 'Fluye', color: '#fcebf1', textoColor: '#d81b60', desc: 'Trastornos o molestias menstruales u hormonales, labilidad emocional', link: '/categoria/aromaterapia' },
-    { titulo: 'Camina', color: '#f2f7e9', textoColor: '#7cb342', desc: 'Inflamación, tensión corporal o articular', link: '/categoria/aromaterapia' },
-    { titulo: 'Mueve', color: '#fbeee4', textoColor: '#d96b27', desc: 'Dolor físico o muscular, contracturas, sensación de rigidez', link: '/categoria/aromaterapia' },
-    { titulo: 'Alquimia', color: '#f4eaf7', textoColor: '#6a1b9a', desc: 'Personalizado, ajustado a tu necesidad particular', link: '/alquimia' },
-    { titulo: 'Gemoterapia', color: '#f5effb', textoColor: '#7b5ea7', desc: 'Cristales de Mineral Natural: Protección y limpieza energética', link: '/categoria/gemoterapia' },
-];
 
 const TESTIMONIOS = [
     {
@@ -40,12 +29,20 @@ const TESTIMONIOS = [
     }
 ];
 
+const CATEGORIAS = [
+    { link: '/categoria/aromaterapia', icono: 'bi-droplet-half', titulo: 'Mezclas de aceites esenciales', texto: 'Mezclas de aceites esenciales Jade' },
+    { link: '/categoria/gemoterapia', icono: 'bi-gem', titulo: 'Piedras Naturales Gemoterapia', texto: 'Piedras Naturales' },
+    { link: '/alquimia', icono: 'bi-stars', titulo: 'Alquimia & Asesoría', texto: 'Sesiones personalizadas' },
+];
+
 const ProductoList = () => {
     const [productos, setProductos] = useState([]);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState(null);
     const [agregadoId, setAgregadoId] = useState(null);
     const [paginaCarrusel, setPaginaCarrusel] = useState(0);
+    const [direccion, setDireccion] = useState(1);
+    const [pausado, setPausado] = useState(false);
 
     const { nombre } = useParams();
     const { agregar } = useCart();
@@ -81,8 +78,20 @@ const ProductoList = () => {
     };
 
     const totalPaginas = Math.ceil(productos.length / ITEMS_POR_VISTA);
-    const avanzarCarrusel = () => setPaginaCarrusel(prev => (prev + 1) % totalPaginas);
-    const retrocederCarrusel = () => setPaginaCarrusel(prev => (prev - 1 + totalPaginas) % totalPaginas);
+    const moverCarrusel = (paso) => {
+        setDireccion(paso);
+        setPaginaCarrusel(prev => (prev + paso + totalPaginas) % totalPaginas);
+    };
+    const avanzarCarrusel = () => moverCarrusel(1);
+    const retrocederCarrusel = () => moverCarrusel(-1);
+
+    // Avanza solo cada 7 s; se detiene con el cursor encima o si el sistema pide menos movimiento
+    useEffect(() => {
+        const sinMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (nombre || pausado || sinMovimiento || totalPaginas < 2) return;
+        const reloj = setTimeout(() => moverCarrusel(1), 7000);
+        return () => clearTimeout(reloj);
+    }, [nombre, pausado, totalPaginas, paginaCarrusel]);
 
     const productosVisibles = nombre
         ? productos
@@ -91,8 +100,12 @@ const ProductoList = () => {
             paginaCarrusel * ITEMS_POR_VISTA + ITEMS_POR_VISTA
         );
 
-    const renderTarjetaProducto = (producto) => (
-        <div className="col" key={producto.id}>
+    const renderTarjetaProducto = (producto, indice) => (
+        <div
+            className="col diapositiva"
+            key={producto.id}
+            style={{ animationDelay: `${(indice % 4) * 80}ms`, '--desde': `${direccion * 30}px` }}
+        >
             <div className="card product-card p-3 h-100 d-flex flex-column">
                 <Link to={`/producto/${producto.id}`} className="product-link">
                     <div className="product-img">
@@ -116,7 +129,7 @@ const ProductoList = () => {
                     </div>
                     <button
                         type="button"
-                        className="btn btn-add"
+                        className={`btn btn-add ${agregadoId === producto.id ? 'hecho' : ''}`}
                         disabled={producto.stock === 0}
                         onClick={() => handleAgregar(producto)}
                     >
@@ -133,7 +146,34 @@ const ProductoList = () => {
 
     return (
         <>
-            <div className="container mb-5 mt-4">
+            {!nombre && (
+                <section className="hero">
+                    <span className="bruma b1" aria-hidden="true"></span>
+                    <span className="bruma b2" aria-hidden="true"></span>
+                    <span className="bruma b3" aria-hidden="true"></span>
+                    <div className="container">
+                        <div className="contenido hero-centro">
+                            <h1>Jade Aromas Que Sanan</h1>
+                            <p className="hero-texto">
+                                Mezclas de aceites esenciales, piedras naturales y sesiones personalizadas
+                                para acompañar cómo te sientes.
+                            </p>
+                            <div>
+                                <Link to="/categoria/aromaterapia" className="boton-jade me-3">Ver mezclas</Link>
+                                <Link to="/alquimia" className="enlace-jade">Agendar una sesión</Link>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            )}
+
+            <div
+                className="container mb-5 mt-4"
+                onMouseEnter={() => setPausado(true)}
+                onMouseLeave={() => setPausado(false)}
+                onFocus={() => setPausado(true)}
+                onBlur={() => setPausado(false)}
+            >
                 <div className="d-flex justify-content-between align-items-center">
                     <h2 className="catalog-title text-capitalize mb-4">
                         {nombre ?? 'Mezclas y Cristales Destacados'}
@@ -166,9 +206,9 @@ const ProductoList = () => {
                 </div>
 
                 {cargando && (
-                    <div className="text-center my-5" role="status">
-                        <div className="spinner-border" style={{ color: '#5b2c82' }}></div>
-                        <p className="mt-3 text-muted">Cargando productos...</p>
+                    <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-4" role="status">
+                        <span className="visually-hidden">Cargando productos...</span>
+                        {[0, 1, 2, 3].map(i => <div className="col" key={i}><div className="esqueleto"></div></div>)}
                     </div>
                 )}
 
@@ -206,63 +246,21 @@ const ProductoList = () => {
                         </div>
                     </section>
 
-                    {/* Sección: ¿Qué estás sintiendo hoy? */}
-                    <section className="container my-5">
-                        <h2 className="catalog-title mb-4">
-                            <strong>¿Qué estás sintiendo hoy?</strong> Elige tu Mezcla y tu Gema según emoción o síntoma.
-                        </h2>
-                        <div className="row row-cols-2 row-cols-md-3 row-cols-lg-6 g-3 justify-content-center">
-                            {EMOCIONES.map((item, idx) => (
-                                <div className="col text-center" key={idx}>
-                                    <Link to={item.link} className="text-decoration-none">
-                                        <div
-                                            className="emotion-box p-4 rounded-3 mb-2 d-flex align-items-center justify-content-center"
-                                            style={{ backgroundColor: item.color, minHeight: '140px' }}
-                                        >
-                                            <h4 className="m-0 fw-normal" style={{ color: item.textoColor }}>
-                                                {item.titulo}
-                                            </h4>
-                                        </div>
-                                        <p className="small text-decoration-underline" style={{ color: '#8e24aa' }}>
-                                            {item.desc}
-                                        </p>
-                                    </Link>
-                                </div>
-                            ))}
-                        </div>
-                    </section>
-
                     {/* Sección: Nuestros Productos (Categorías principales) */}
                     <section className="container my-5">
                         <h2 className="catalog-title mb-4">Nuestros Productos</h2>
                         <div className="row g-4">
-                            <div className="col-md-4">
-                                <Link to="/categoria/aromaterapia" className="category-tile text-decoration-none">
-                                    <div className="p-5 rounded-3 text-center" style={{ backgroundColor: '#ebe3e0' }}>
-                                        <i className="bi bi-droplet-half display-3" style={{ color: '#5b2c82' }}></i>
-                                        <h4 className="mt-3 fw-bold" style={{ color: '#5b2c82' }}>Mezclas de aceites esenciales</h4>
-                                    </div>
-                                    <p className="mt-2 mb-0" style={{ color: '#5b2c82' }}>Mezclas de aceites esenciales Jade →</p>
-                                </Link>
-                            </div>
-                            <div className="col-md-4">
-                                <Link to="/categoria/gemoterapia" className="category-tile text-decoration-none">
-                                    <div className="p-5 rounded-3 text-center" style={{ backgroundColor: '#ebe3e0' }}>
-                                        <i className="bi bi-gem display-3" style={{ color: '#5b2c82' }}></i>
-                                        <h4 className="mt-3 fw-bold" style={{ color: '#5b2c82' }}>Piedras Naturales Gemoterapia</h4>
-                                    </div>
-                                    <p className="mt-2 mb-0" style={{ color: '#5b2c82' }}>Piedras Naturales →</p>
-                                </Link>
-                            </div>
-                            <div className="col-md-4">
-                                <Link to="/alquimia" className="category-tile text-decoration-none">
-                                    <div className="p-5 rounded-3 text-center" style={{ backgroundColor: '#ebe3e0' }}>
-                                        <i className="bi bi-stars display-3" style={{ color: '#5b2c82' }}></i>
-                                        <h4 className="mt-3 fw-bold" style={{ color: '#5b2c82' }}>Alquimia & Asesoría</h4>
-                                    </div>
-                                    <p className="mt-2 mb-0" style={{ color: '#5b2c82' }}>Sesiones personalizadas →</p>
-                                </Link>
-                            </div>
+                            {CATEGORIAS.map((c, i) => (
+                                <Revelar className="col-md-4" retraso={i * 120} key={c.link}>
+                                    <Link to={c.link} className="category-tile text-decoration-none">
+                                        <div className="mosaico">
+                                            <i className={`bi ${c.icono} display-3`}></i>
+                                            <h4 className="mt-3 mb-1 fw-bold">{c.titulo}</h4>
+                                            <p className="mb-0 small">{c.texto}</p>
+                                        </div>
+                                    </Link>
+                                </Revelar>
+                            ))}
                         </div>
                     </section>
 
@@ -272,7 +270,7 @@ const ProductoList = () => {
                             <h2 className="text-white fw-light mb-4">Nuestros usuarios</h2>
                             <div className="row g-4">
                                 {TESTIMONIOS.map((t, index) => (
-                                    <div className="col-md-4" key={index}>
+                                    <Revelar className="col-md-4" retraso={index * 120} key={index}>
                                         <div className="review-card p-4 rounded-3 h-100 d-flex flex-column justify-content-between">
                                             <div className="position-relative d-flex justify-content-center align-items-center mb-3">
                                                 <div style={{ color: '#9c4dcc', letterSpacing: '3px', fontSize: '1.1rem' }}>
@@ -292,14 +290,8 @@ const ProductoList = () => {
                                                 {t.autor}
                                             </div>
                                         </div>
-                                    </div>
+                                    </Revelar>
                                 ))}
-                            </div>
-
-                            <div className="text-center mt-5">
-                                <Link to="/contacto" className="btn btn-mas-opiniones text-decoration-none">
-                                    Más opiniones..
-                                </Link>
                             </div>
                         </div>
                     </section>

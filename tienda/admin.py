@@ -32,7 +32,7 @@ class PedidoAdmin(admin.ModelAdmin):
     search_fields = ['codigo_orden', 'email', 'transaccion_id']
     # Los datos de pago no se editan a mano.
     readonly_fields = ['codigo_orden', 'subtotal', 'costo_envio', 'total', 'total_clp',
-                       'moneda', 'transaccion_id', 'creado_en']
+                       'moneda', 'transaccion_id', 'creado_en', 'usuario']
     inlines = [DetalleInline]
 
 

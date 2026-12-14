@@ -1,0 +1,200 @@
+[
+{
+  "model": "tienda.categoria",
+  "pk": 1,
+  "fields": {
+    "nombre": "Aromaterapia",
+    "descripcion": ""
+  }
+},
+{
+  "model": "tienda.categoria",
+  "pk": 2,
+  "fields": {
+    "nombre": "Gemoterapia",
+    "descripcion": ""
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 1,
+  "fields": {
+    "categoria": 1,
+    "nombre": "Buena Vibra Roll On 5ml",
+    "descripcion": "Buena Vibra transforma tu entorno en un refugio de paz y alegría. Su fórmula combina lavanda, canela, incienso, romero, naranja silvestre y bergamota, creando un aroma floral, cítrico y especiado que armoniza las emociones, libera lo denso y abre espacio a la energía positiva. Ver más..\r\n\r\nIdeal para iniciar el día, compartir momentos especiales o simplemente recargar tu hogar y oficina con frescura y amor.\r\n\r\nBuena Vibra te envuelve como un abrazo de energía positiva: limpia, armoniza y eleva.\r\n\r\n🌿 Modo de uso\r\n\r\npuedes poner colores mas suaves en el fondoo y agregar aplicacion en plantas de pies sienes, muñecas y cuello\r\n\r\nAplicar en plantas de pies en las mañanas, además en  muñecas, sienes, cuello o en los puntos de pulsos a necesidad. Como opción se recomienda oler directamente del frasco durante 20 segundos.\r\n\r\n⚠️ Precauciones:  No aplicar directamente sobre la piel sin diluir . Evitar contacto con ojos, mucosas y zonas sensibles. Mantener fuera del alcance de niños y mascotas. No ingerir.  Conservar en un lugar fresco, seco y protegido de la luz solar directa.",
+    "precio_base_usd": "10.00",
+    "stock": 4,
+    "imagen": "productos/image_4MTkzgU.png",
+    "disponible": true,
+    "fecha_creacion": "2026-10-29T20:32:52.310Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 2,
+  "fields": {
+    "categoria": 1,
+    "nombre": "Buena Vibra Loción Hidratante 30 ml",
+    "descripcion": "Buena Vibra transforma tu entorno en un refugio de paz y alegría. Su fórmula combina lavanda, canela, incienso, romero, naranja silvestre y bergamota, creando un aroma floral, cítrico y especiado que armoniza las emociones, libera lo denso y abre espacio a la energía positiva. Ver más..\r\n\r\nIdeal para iniciar el día, compartir momentos especiales o simplemente recargar tu hogar y oficina con frescura y amor.\r\n\r\nBuena Vibra te envuelve como un abrazo de energía positiva: limpia, armoniza y eleva.\r\n\r\n🌿 Modo de uso\r\n\r\nAplicar en cuerpo y manos a necesidad , para efecto terapéutico puede repetir aplicación en zonas como el cuello, nuca, columna o plantas de los pies. También puedes inhalar directamente del frasco para una recarga emocional inmediata.\r\n\r\n⚠️ Precauciones:  Evitar contacto con ojos, mucosas y zonas sensibles.  No ingerir.  Conservar en un lugar fresco, seco y protegido de la luz solar directa.",
+    "precio_base_usd": "11.00",
+    "stock": 2,
+    "imagen": "productos/image_jPAVWTu.png",
+    "disponible": true,
+    "fecha_creacion": "2026-11-09T03:34:23.934Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 3,
+  "fields": {
+    "categoria": 2,
+    "nombre": "Pulsera Obsidiana Nevada",
+    "descripcion": "Pulsera de Obsidiana Nevada\r\n\r\nAporta protección, claridad y equilibrio emocional.\r\n\r\nAyuda a liberar cargas negativas y pensamientos repetitivos, favoreciendo una mente más tranquila y consciente.\r\n\r\nPromueve la introspección, permitiendo reconocer patrones y avanzar con mayor conciencia y fortaleza interior.\r\n\r\nIdeal para acompañar procesos de transformación personal, brindando estabilidad y conexión con uno mismo.\r\n\r\nMás que accesorios, son herramientas de bienestar y conexión con la energía de la tierra.",
+    "precio_base_usd": "12.00",
+    "stock": 2,
+    "imagen": "productos/image_YT8H7jy.png",
+    "disponible": true,
+    "fecha_creacion": "2026-11-09T18:35:05.389Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 4,
+  "fields": {
+    "categoria": 2,
+    "nombre": "Pulsera Jaspe Mokaita",
+    "descripcion": "Pulsera de Jaspe Mocaíta\r\nAporta estabilidad, vitalidad y equilibrio emocional.\r\n\r\nFavorece el enraizamiento, ayudando a vivir el presente con mayor seguridad y confianza.\r\n\r\nApoya la toma de decisiones, fortaleciendo la determinación y la conexión con la propia intuición.\r\n\r\nIdeal para acompañar procesos de cambio, renovación y crecimiento personal con firmeza y energía.\r\n\r\nMás que accesorios, son herramientas de bienestar y conexión con la energía de la tierra.",
+    "precio_base_usd": "13.00",
+    "stock": 4,
+    "imagen": "productos/image_HETMLIQ.png",
+    "disponible": true,
+    "fecha_creacion": "2026-11-09T18:37:07.459Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 5,
+  "fields": {
+    "categoria": 1,
+    "nombre": "Kalma Roll On 5ml",
+    "descripcion": "KALMA es una mezcla especial de aceites esenciales pensada para acompañarte en momentos de ansiedad, inquietud o angustia. Su composición natural combina el arraigo profundo del vetiver, la suavidad de la mejorana, el toque floral del ylang ylang y la manzanilla romana, junto con la frescura cítrica de la bergamota y la acción relajante de la lavanda.",
+    "precio_base_usd": "8.00",
+    "stock": 7,
+    "imagen": "productos/image_sonsDhF.png",
+    "disponible": true,
+    "fecha_creacion": "2026-12-14T04:45:41.453Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 6,
+  "fields": {
+    "categoria": 1,
+    "nombre": "Kalma Spray 30 ml",
+    "descripcion": "Kalma Spray 30 ml es una mezcla experta de aceites esenciales que ayuda a calmar la ansiedad y el estrés. Su fórmula combina vetiver, manzanilla romana, ylang ylang, mejorana, bergamota y lavanda en aceite de coco fraccionado, ofreciendo un aroma suave que favorece la relajación y el equilibrio emocional. Ideal para momentos de inquietud, promueve una sensación de paz y conexión interior.",
+    "precio_base_usd": "11.00",
+    "stock": 5,
+    "imagen": "productos/image_uzqYdne.png",
+    "disponible": true,
+    "fecha_creacion": "2026-12-14T04:46:53.236Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 7,
+  "fields": {
+    "categoria": 1,
+    "nombre": "Kalma Roll On 10 ml",
+    "descripcion": "KALMA es una mezcla especial de aceites esenciales pensada para acompañarte en momentos de ansiedad, inquietud o angustia. Su composición natural combina el arraigo profundo del vetiver, la suavidad de la mejorana, el toque floral del ylang ylang y la manzanilla romana, junto con la frescura cítrica de la bergamota y la acción relajante de la lavanda.",
+    "precio_base_usd": "16.00",
+    "stock": 5,
+    "imagen": "productos/image_T4ub94D.png",
+    "disponible": true,
+    "fecha_creacion": "2026-12-14T04:47:46.326Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 8,
+  "fields": {
+    "categoria": 1,
+    "nombre": "Kalma Concentrado Para Difusor 10 ml",
+    "descripcion": "KALMA es una mezcla especial de aceites esenciales pensada para acompañarte en momentos de ansiedad, inquietud o angustia. Su composición natural combina el arraigo profundo del vetiver, la suavidad de la mejorana, el toque floral del ylang ylang y la manzanilla romana, junto con la frescura cítrica de la bergamota y la acción relajante de la lavanda.",
+    "precio_base_usd": "51.00",
+    "stock": 6,
+    "imagen": "productos/image_7Yz3C2d.png",
+    "disponible": true,
+    "fecha_creacion": "2026-12-14T04:49:07.231Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 9,
+  "fields": {
+    "categoria": 1,
+    "nombre": "Kalma Concentrado Para Difusor 5 ml",
+    "descripcion": "KALMA es una mezcla especial de aceites esenciales pensada para acompañarte en momentos de ansiedad, inquietud o angustia. Su composición natural combina el arraigo profundo del vetiver, la suavidad de la mejorana, el toque floral del ylang ylang y la manzanilla romana, junto con la frescura cítrica de la bergamota y la acción relajante de la lavanda.",
+    "precio_base_usd": "29.00",
+    "stock": 5,
+    "imagen": "productos/image_pKsWGCb.png",
+    "disponible": true,
+    "fecha_creacion": "2026-12-14T04:49:47.793Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 10,
+  "fields": {
+    "categoria": 2,
+    "nombre": "Pulsera Labradorita",
+    "descripcion": "Pulsera de piedra natural labradorita, tradicionalmente asociada a la intuición, la protección energética y el equilibrio en momentos de cambio para acompañar el bienestar diario y la meditación.",
+    "precio_base_usd": "10.00",
+    "stock": 4,
+    "imagen": "productos/image_kgMDLnw.png",
+    "disponible": true,
+    "fecha_creacion": "2026-12-14T04:55:08.789Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 11,
+  "fields": {
+    "categoria": 2,
+    "nombre": "Pulsera Amatista",
+    "descripcion": "Pulsera de piedra natural amatista en tonos violetas, tradicionalmente asociada a la calma, el equilibrio emocional y la claridad mental para acompañar el descanso y el bienestar diario.",
+    "precio_base_usd": "10.00",
+    "stock": 5,
+    "imagen": "productos/image_u3ejUD4.png",
+    "disponible": true,
+    "fecha_creacion": "2026-12-14T04:55:57.881Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 12,
+  "fields": {
+    "categoria": 2,
+    "nombre": "Llavero de Turmalina Negra en Bruto",
+    "descripcion": "Piedra tradicionalmente asociada a la protección energética, el arraigo y la estabilidad emocional. Ideal para llevar contigo como símbolo de protección y equilibrio durante el día.",
+    "precio_base_usd": "8.00",
+    "stock": 4,
+    "imagen": "productos/image_WM8sO0E.png",
+    "disponible": true,
+    "fecha_creacion": "2026-12-14T04:57:01.279Z"
+  }
+},
+{
+  "model": "tienda.producto",
+  "pk": 13,
+  "fields": {
+    "categoria": 2,
+    "nombre": "Cuarzo Roza",
+    "descripcion": "Piedra de tono rosa suave, ideal para acompañar tus rituales de autocuidado.",
+    "precio_base_usd": "2.00",
+    "stock": 3,
+    "imagen": "productos/image_VtLy6Qy.png",
+    "disponible": true,
+    "fecha_creacion": "2026-12-14T04:58:05.812Z"
+  }
+}
+]

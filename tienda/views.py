@@ -1,4 +1,5 @@
 import logging
+import unicodedata
 import uuid
 from decimal import Decimal
 
@@ -15,6 +16,7 @@ from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.response import Response
 
 from .limites import (
+    LimiteBusqueda,
     LimiteConfirmar,
     LimiteContacto,
     LimiteEnvios,
@@ -99,6 +101,36 @@ class ProductoViewSet(viewsets.ReadOnlyModelViewSet):
 @api_view(['GET'])
 def tasas_cambio(request):
     return Response(obtener_tasas())
+
+
+def _normalizar(texto):
+    """Minúsculas y sin tildes: "Sueña" y "suena" se encuentran entre sí."""
+    base = unicodedata.normalize('NFD', texto.lower())
+    return ''.join(c for c in base if unicodedata.category(c) != 'Mn')
+
+
+@api_view(['GET'])
+@throttle_classes([LimiteBusqueda])
+def buscar_productos(request):
+    terminos = _normalizar(request.query_params.get('q', '')[:60]).split()[:6]
+    if not terminos:
+        return Response([])
+    try:
+        limite = min(max(int(request.query_params.get('limite', 24)), 1), 48)
+    except ValueError:
+        limite = 24
+
+    # El catálogo es pequeño: se filtra en Python porque SQLite no ignora tildes.
+    encontrados = []
+    for producto in Producto.objects.filter(disponible=True).select_related('categoria'):
+        nombre = _normalizar(producto.nombre)
+        texto = f"{nombre} {_normalizar(producto.descripcion)} {_normalizar(producto.categoria.nombre)}"
+        if all(t in texto for t in terminos):
+            encontrados.append((sum(t in nombre for t in terminos), producto))
+    encontrados.sort(key=lambda par: -par[0])  # primero los que coinciden en el nombre
+
+    productos = [p for _, p in encontrados[:limite]]
+    return Response(ProductoSerializer(productos, many=True, context={'request': request}).data)
 
 
 # ==========================================
@@ -287,6 +319,7 @@ def crear_preferencia_mp(request):
             total=subtotal + costo_envio,
             total_clp=total_clp,
             estado='pendiente',
+            usuario=request.user if request.user.is_authenticated else None,
         )
         DetallePedido.objects.bulk_create([
             DetallePedido(pedido=pedido, producto=p, cantidad=c, precio_unitario=u)

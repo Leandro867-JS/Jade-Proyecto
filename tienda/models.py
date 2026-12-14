@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.crypto import salted_hmac
@@ -116,6 +117,11 @@ class Pedido(models.Model):
     metodo_pago = models.CharField(max_length=80, default='Mercado Pago (Modo Prueba)')
     transaccion_id = models.CharField(max_length=80, blank=True, default='')
     estado = models.CharField(max_length=20, choices=ESTADOS, default='pendiente')
+    # Solo se llena si el cliente tenía la sesión iniciada al comprar.
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name='pedidos',
+    )
     creado_en = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
